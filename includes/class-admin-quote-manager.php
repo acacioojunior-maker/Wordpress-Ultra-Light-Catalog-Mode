@@ -47,7 +47,7 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 					return;
 				}
 
-				if ( 'rfq' === $order->get_status() ) {
+				if ( $this->is_quote( $order ) ) {
 					echo '<span class="dashicons dashicons-format-quote" title="' . esc_attr__( 'Quote Request', 'confiar-catalog-mode' ) . '"></span> ';
 					echo esc_html__( 'Quote', 'confiar-catalog-mode' );
 				} else {
@@ -79,8 +79,8 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 		public function render_quote_metabox( $post ) {
 			$order = wc_get_order( $post );
 
-			if ( ! $order || 'rfq' !== $order->get_status() ) {
-				echo wp_kses_post( __( 'Este pedido não é uma solicitação de orçamento.', 'confiar-catalog-mode' ) );
+			if ( ! $order || ! $this->is_open_quote( $order ) ) {
+				echo wp_kses_post( __( 'Este pedido não é um orçamento em aberto.', 'confiar-catalog-mode' ) );
 				return;
 			}
 
@@ -142,7 +142,7 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 
 					<div class="confiar-form-group">
 						<label for="quote_price">
-							<?php esc_html_e( 'Preço Cotado (R$)', 'confiar-catalog-mode' ); ?>
+							<?php esc_html_e( 'Preço total dos produtos (R$)', 'confiar-catalog-mode' ); ?>
 						</label>
 						<input
 							type="number"
@@ -153,6 +153,9 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 							value="<?php echo esc_attr( $response_price ); ?>"
 							placeholder="<?php esc_attr_e( '0,00', 'confiar-catalog-mode' ); ?>"
 						>
+						<p class="description">
+							<?php esc_html_e( 'Valor final para a quantidade pedida, com impostos. Ele passa a ser o valor do pedido e libera o pagamento. Deixe em branco para enviar só a mensagem.', 'confiar-catalog-mode' ); ?>
+						</p>
 					</div>
 
 					<div class="confiar-form-group">
@@ -237,7 +240,7 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 							alert('<?php esc_attr_e( 'Resposta enviada com sucesso ao cliente!', 'confiar-catalog-mode' ); ?>');
 							location.reload();
 						} else {
-							alert('<?php esc_attr_e( 'Erro ao enviar resposta. Tente novamente.', 'confiar-catalog-mode' ); ?>');
+							alert((data.data && data.data.message) || '<?php echo esc_js( __( 'Erro ao enviar resposta. Tente novamente.', 'confiar-catalog-mode' ) ); ?>');
 						}
 					});
 				});
@@ -255,28 +258,95 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 			}
 
 			$order_id = isset( $_POST['order_id'] ) ? absint( wp_unslash( $_POST['order_id'] ) ) : 0;
-			$price    = isset( $_POST['price'] ) ? sanitize_text_field( wp_unslash( $_POST['price'] ) ) : '';
+			$price    = isset( $_POST['price'] ) ? wc_format_decimal( sanitize_text_field( wp_unslash( $_POST['price'] ) ), wc_get_price_decimals() ) : '';
 			$message  = isset( $_POST['message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['message'] ) ) : '';
 
 			$order = wc_get_order( $order_id );
 
-			if ( ! $order || 'rfq' !== $order->get_status() ) {
-				wp_send_json_error( array( 'message' => __( 'Invalid order.', 'confiar-catalog-mode' ) ) );
+			if ( ! $order || ! $this->is_open_quote( $order ) ) {
+				wp_send_json_error( array( 'message' => __( 'Este pedido não é um orçamento em aberto.', 'confiar-catalog-mode' ) ) );
+			}
+
+			if ( '' !== $price && (float) $price <= 0 ) {
+				wp_send_json_error( array( 'message' => __( 'Informe um preço maior que zero ou deixe o campo em branco.', 'confiar-catalog-mode' ) ) );
+			}
+
+			if ( '' === $price && '' === $message ) {
+				wp_send_json_error( array( 'message' => __( 'Informe um preço ou uma mensagem.', 'confiar-catalog-mode' ) ) );
 			}
 
 			// Save meta data
-			$order->update_meta_data( '_quote_response_price', $price );
+			if ( '' !== $price ) {
+				if ( ! $this->apply_quoted_price( $order, (float) $price ) ) {
+					wp_send_json_error( array( 'message' => __( 'O pedido não tem produtos para receber o preço.', 'confiar-catalog-mode' ) ) );
+				}
+				$order->update_meta_data( '_quote_response_price', $price );
+				$order->set_status( 'pending', __( 'Orçamento respondido e liberado para pagamento.', 'confiar-catalog-mode' ) );
+			}
 			$order->update_meta_data( '_quote_response_message', $message );
 			$order->update_meta_data( '_quote_response_date', current_time( 'mysql' ) );
 			$order->save();
 
 			// Send email to customer
-			$this->send_quote_response_email( $order, $price, $message );
+			if ( ! $this->send_quote_response_email( $order, '' !== $price, $message ) ) {
+				wp_send_json_error( array( 'message' => __( 'A resposta foi salva, mas o e-mail não pôde ser enviado ao cliente.', 'confiar-catalog-mode' ) ) );
+			}
 
 			wp_send_json_success( array( 'message' => __( 'Resposta enviada com sucesso!', 'confiar-catalog-mode' ) ) );
 		}
 
-		private function send_quote_response_email( $order, $price, $message ) {
+		/**
+		 * Whether the order was created by the quote form.
+		 */
+		private function is_quote( $order ) {
+			return 'rfq' === $order->get_status() || '' !== (string) $order->get_meta( '_quote_request_date' );
+		}
+
+		/**
+		 * Whether the quote can still be answered. A quote awaiting payment can receive a new price.
+		 */
+		private function is_open_quote( $order ) {
+			return $this->is_quote( $order ) && $order->has_status( array( 'rfq', 'pending' ) );
+		}
+
+		/**
+		 * Makes the quoted price the total of the order's products.
+		 *
+		 * The price is final: taxes are not added on top of it. Shipping and fees
+		 * added to the order by the store are kept.
+		 */
+		private function apply_quoted_price( $order, $price ) {
+			$items = array_values( $order->get_items() );
+
+			if ( ! $items ) {
+				return false;
+			}
+
+			$current   = array_sum( array_map( function ( $item ) {
+				return (float) $item->get_total();
+			}, $items ) );
+			$remaining = $price;
+			$last      = count( $items ) - 1;
+
+			foreach ( $items as $index => $item ) {
+				$share = $current > 0 ? (float) $item->get_total() / $current : 1 / count( $items );
+				// The last item takes what is left, so rounding never changes the total
+				$total      = $index === $last ? $remaining : round( $price * $share, wc_get_price_decimals() );
+				$remaining -= $total;
+
+				$item->set_subtotal( $total );
+				$item->set_total( $total );
+				$item->set_taxes( false );
+				$item->save();
+			}
+
+			$order->update_taxes();
+			$order->calculate_totals( false );
+
+			return true;
+		}
+
+		private function send_quote_response_email( $order, $has_price, $message ) {
 			$customer_email = $order->get_billing_email();
 			$store_name     = get_bloginfo( 'name' );
 			$store_email    = get_option( 'woocommerce_email_from_address', get_option( 'admin_email' ) );
@@ -295,11 +365,11 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 			);
 
 			$email_body = '<h2>' . esc_html( get_bloginfo( 'name' ) ) . '</h2>';
-			$email_body .= '<p>' . __( 'Thank you for your quote request!', 'confiar-catalog-mode' ) . '</p>';
-			$email_body .= '<p>' . __( 'Here is our custom quote for you:', 'confiar-catalog-mode' ) . '</p>';
+			$email_body .= '<p>' . __( 'Obrigado pelo seu pedido de orçamento!', 'confiar-catalog-mode' ) . '</p>';
 
-			if ( $price ) {
-				$email_body .= '<h3>' . esc_html( __( 'Price', 'confiar-catalog-mode' ) ) . ': ' . wc_price( floatval( $price ) ) . '</h3>';
+			if ( $has_price ) {
+				$email_body .= '<p>' . __( 'Esta é a nossa proposta para você:', 'confiar-catalog-mode' ) . '</p>';
+				$email_body .= '<h3>' . esc_html__( 'Total', 'confiar-catalog-mode' ) . ': ' . $order->get_formatted_order_total() . '</h3>';
 			}
 
 			if ( $message ) {
@@ -308,13 +378,15 @@ if ( ! class_exists( 'Confiar_Catalog_Admin_Quote_Manager' ) ) {
 				$email_body .= '</div>';
 			}
 
-			$email_body .= '<p>';
-			$email_body .= '<a href="' . esc_url( $order->get_checkout_payment_url() ) . '" class="button">';
-			$email_body .= esc_html__( 'Proceed to Checkout', 'confiar-catalog-mode' );
-			$email_body .= '</a>';
-			$email_body .= '</p>';
+			if ( $has_price ) {
+				$email_body .= '<p>';
+				$email_body .= '<a href="' . esc_url( $order->get_checkout_payment_url() ) . '" class="button">';
+				$email_body .= esc_html__( 'Ir para o pagamento', 'confiar-catalog-mode' );
+				$email_body .= '</a>';
+				$email_body .= '</p>';
+			}
 
-			wp_mail( $customer_email, $subject, $email_body, $headers );
+			return wp_mail( $customer_email, $subject, $email_body, $headers );
 		}
 	}
 }
