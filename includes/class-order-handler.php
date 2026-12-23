@@ -129,11 +129,14 @@ if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 			// Create new customer
 			$username = $this->generate_username( $email );
 
-			// Generate secure password
-			$password = wp_generate_password( 12, true );
-
-			// Create WooCommerce customer
-			$customer_id = wc_create_new_customer( $email, $username, $password );
+			// Let WooCommerce generate the password, so its welcome e-mail includes the link to set a new one.
+			// A password created here would never reach the customer, who could not log in to pay.
+			$generate_password = function () {
+				return 'yes';
+			};
+			add_filter( 'pre_option_woocommerce_registration_generate_password', $generate_password );
+			$customer_id = wc_create_new_customer( $email, $username );
+			remove_filter( 'pre_option_woocommerce_registration_generate_password', $generate_password );
 
 			if ( is_wp_error( $customer_id ) ) {
 				return $customer_id;
