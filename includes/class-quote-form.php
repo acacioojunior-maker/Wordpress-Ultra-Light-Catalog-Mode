@@ -100,6 +100,14 @@ if ( ! class_exists( 'Confiar_Catalog_Quote_Form' ) ) {
 							</div>
 						<?php endif; ?>
 
+						<?php if ( ! is_user_logged_in() ) : ?>
+							<p class="confiar-login-hint">
+								<?php esc_html_e( 'Já tem cadastro?', 'confiar-catalog-mode' ); ?>
+								<a href="<?php echo esc_url( wc_get_page_permalink( 'myaccount' ) ); ?>"><?php esc_html_e( 'Entre na sua conta', 'confiar-catalog-mode' ); ?></a>
+								<?php esc_html_e( 'para acompanhar o orçamento por lá.', 'confiar-catalog-mode' ); ?>
+							</p>
+						<?php endif; ?>
+
 						<form id="confiar-quote-form" class="confiar-form">
 							<?php wp_nonce_field( 'confiar_quote_nonce', 'confiar_quote_nonce_field' ); ?>
 

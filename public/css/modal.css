@@ -86,6 +86,11 @@
 	font-size: 14px;
 }
 
+.confiar-login-hint {
+	margin: 0 0 20px;
+	font-size: 14px;
+}
+
 .confiar-form {
 	display: flex;
 	flex-direction: column;

@@ -4,6 +4,9 @@ defined( 'ABSPATH' ) || exit;
 
 if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 	class Confiar_Catalog_Order_Handler {
+		const RATE_LIMIT_MAX    = 10;
+		const RATE_LIMIT_WINDOW = 600; // 10 minutes.
+
 		private static $instance = null;
 
 		public static function get_instance() {
@@ -39,16 +42,32 @@ if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 			$quantity       = isset( $_POST['quantity'] ) ? absint( wp_unslash( $_POST['quantity'] ) ) : 1;
 			$message        = isset( $_POST['message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['message'] ) ) : '';
 
-			// Validate inputs
+			// Hidden address/company fields are auto-filled, so trim them instead of rejecting the quote
+			$customer_cep          = mb_substr( $customer_cep, 0, 9 );
+			$customer_city         = mb_substr( $customer_city, 0, 200 );
+			$customer_state        = mb_substr( $customer_state, 0, 2 );
+			$customer_neighborhood = mb_substr( $customer_neighborhood, 0, 200 );
+			$customer_address      = mb_substr( $customer_address, 0, 200 );
+			$customer_company      = mb_substr( $customer_company, 0, 200 );
+
+			// Validate inputs (length limits match the maxlength of the form fields)
 			if ( empty( $customer_name ) || strlen( $customer_name ) < 3 ) {
 				wp_send_json_error( array( 'message' => __( 'Por favor, informe seu nome (mínimo 3 caracteres).', 'confiar-catalog-mode' ) ) );
+			}
+
+			if ( mb_strlen( $customer_name ) > 100 ) {
+				wp_send_json_error( array( 'message' => __( 'O nome deve ter no máximo 100 caracteres.', 'confiar-catalog-mode' ) ) );
+			}
+
+			if ( mb_strlen( $message ) > 500 ) {
+				wp_send_json_error( array( 'message' => __( 'A mensagem deve ter no máximo 500 caracteres.', 'confiar-catalog-mode' ) ) );
 			}
 
 			if ( ! is_email( $customer_email ) ) {
 				wp_send_json_error( array( 'message' => __( 'Por favor, informe um e-mail válido.', 'confiar-catalog-mode' ) ) );
 			}
 
-			if ( strlen( preg_replace( '/\D/', '', $customer_phone ) ) < 8 ) {
+			if ( strlen( preg_replace( '/\D/', '', $customer_phone ) ) < 8 || strlen( $customer_phone ) > 20 ) {
 				wp_send_json_error( array( 'message' => __( 'Por favor, informe um telefone válido.', 'confiar-catalog-mode' ) ) );
 			}
 
@@ -57,12 +76,17 @@ if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 				wp_send_json_error( array( 'message' => __( 'CNPJ inválido. Verifique os dígitos informados.', 'confiar-catalog-mode' ) ) );
 			}
 
-			if ( $product_id <= 0 ) {
+			if ( $product_id <= 0 || ! $this->is_quotable_product( wc_get_product( $product_id ) ) ) {
 				wp_send_json_error( array( 'message' => __( 'Produto inválido.', 'confiar-catalog-mode' ) ) );
 			}
 
 			if ( $quantity <= 0 ) {
 				wp_send_json_error( array( 'message' => __( 'Por favor, informe uma quantidade válida.', 'confiar-catalog-mode' ) ) );
+			}
+
+			// Only valid submissions count, so a typo never locks a customer out
+			if ( ! $this->consume_rate_limit() ) {
+				wp_send_json_error( array( 'message' => __( 'Muitas solicitações em pouco tempo. Aguarde alguns minutos e tente novamente.', 'confiar-catalog-mode' ) ) );
 			}
 
 			// Get or create customer
@@ -91,11 +115,15 @@ if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 		}
 
 		private function get_or_create_customer( $name, $email ) {
-			// Check if customer exists
-			$customer = get_user_by( 'email', $email );
+			// Logged-in customers always get the quote in their own account
+			if ( is_user_logged_in() ) {
+				return get_current_user_id();
+			}
 
-			if ( $customer ) {
-				return $customer->ID;
+			// The e-mail belongs to an account, but the visitor has not proven to be its owner:
+			// keep it as a guest order instead of writing to someone else's history
+			if ( get_user_by( 'email', $email ) ) {
+				return 0;
 			}
 
 			// Create new customer
@@ -122,6 +150,54 @@ if ( ! class_exists( 'Confiar_Catalog_Order_Handler' ) ) {
 			);
 
 			return $customer_id;
+		}
+
+		private function is_quotable_product( $product ) {
+			if ( ! $product || 'publish' !== $product->get_status() ) {
+				return false;
+			}
+
+			// A published variation may belong to a draft or private product
+			if ( $product->is_type( 'variation' ) ) {
+				return 'publish' === get_post_status( $product->get_parent_id() );
+			}
+
+			return true;
+		}
+
+		/**
+		 * Counts one submission for the visitor's IP. Returns false when the limit was reached.
+		 */
+		private function consume_rate_limit() {
+			$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+
+			// Sites behind a proxy that does not restore the real visitor IP can provide it here
+			$ip  = (string) apply_filters( 'confiar_quote_rate_limit_ip', $ip );
+			$max = (int) apply_filters( 'confiar_quote_rate_limit_max', self::RATE_LIMIT_MAX );
+
+			if ( '' === $ip || $max <= 0 ) {
+				return true;
+			}
+
+			$key  = 'confiar_quote_limit_' . md5( $ip );
+			$data = get_transient( $key );
+
+			if ( ! is_array( $data ) || $data['expires'] <= time() ) {
+				$data = array(
+					'count'   => 0,
+					'expires' => time() + self::RATE_LIMIT_WINDOW,
+				);
+			}
+
+			if ( $data['count'] >= $max ) {
+				return false;
+			}
+
+			$data['count']++;
+			// Keep the original expiry so the window does not slide on every submission
+			set_transient( $key, $data, max( 1, $data['expires'] - time() ) );
+
+			return true;
 		}
 
 		private function generate_username( $email ) {
