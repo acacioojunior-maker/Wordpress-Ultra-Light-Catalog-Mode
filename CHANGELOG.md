@@ -1,6 +1,6 @@
 # Changelog
 
-## Não lançado
+## 1.1.5
 * O preço cotado passa a ser o valor do pedido, que muda para "Pagamento pendente" e pode ser pago pelo link do e-mail
 * A loja pode enviar um novo preço até o cliente pagar
 * Clientes novos recebem o link para definir a senha

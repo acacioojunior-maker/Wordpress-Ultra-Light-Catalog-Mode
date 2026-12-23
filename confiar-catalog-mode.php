@@ -4,7 +4,7 @@
  * Plugin URI: https://github.com/acacioojunior-maker/Wordpress-Ultra-Light-Catalog-Mode
  * Description: Modo catálogo com orçamento rápido para WooCommerce
  * Author: Confiar
- * Version: 1.1.4
+ * Version: 1.1.5
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: confiar-catalog-mode
@@ -48,7 +48,7 @@ if ( ! class_exists( 'Confiar_Catalog_Mode' ) ) {
 		}
 
 		private function define_constants() {
-			define( 'CONFIAR_CATALOG_MODE_VERSION', '1.1.4' );
+			define( 'CONFIAR_CATALOG_MODE_VERSION', '1.1.5' );
 			define( 'CONFIAR_CATALOG_MODE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 			define( 'CONFIAR_CATALOG_MODE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 			define( 'CONFIAR_CATALOG_MODE_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
