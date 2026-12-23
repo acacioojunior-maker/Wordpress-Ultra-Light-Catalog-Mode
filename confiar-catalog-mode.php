@@ -5,6 +5,8 @@
  * Description: Modo catálogo com orçamento rápido para WooCommerce
  * Author: Confiar
  * Version: 1.1.4
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: confiar-catalog-mode
  * Domain Path: /languages
  * WC requires at least: 3.9

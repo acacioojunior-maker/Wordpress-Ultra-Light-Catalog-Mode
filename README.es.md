@@ -38,7 +38,9 @@ Fue creado para distribuidores, mayoristas e industrias de Brasil que venden por
 3. La tienda abre el pedido, indica precio y mensaje, y envía la respuesta.
 4. El cliente recibe la propuesta por correo, con un enlace a la página de pago del pedido.
 
-> El precio cotizado se envía por correo y se guarda en el pedido, pero no modifica el total. Antes de que el cliente pague en línea, actualice el total y cambie el pedido a *Pendiente de pago*.
+Cuando la respuesta incluye un precio, este pasa a ser el valor final de los productos del pedido, con impuestos, y el pedido cambia a *Pendiente de pago*. La tienda puede enviar un nuevo precio hasta que el cliente pague.
+
+El cliente nuevo recibe un enlace para definir su contraseña en el correo de bienvenida de WooCommerce e inicia sesión para pagar.
 
 ## Requisitos
 
@@ -84,6 +86,10 @@ Al borrar el plugin se eliminan sus ajustes y los presupuestos abiertos pasan a 
 ## Historial de versiones
 
 Consulte [CHANGELOG.md](CHANGELOG.md) (en portugués).
+
+## Licencia
+
+[GPL-2.0-or-later](LICENSE)
 
 ## Créditos
 
