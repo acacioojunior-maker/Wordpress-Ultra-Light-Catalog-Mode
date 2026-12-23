@@ -38,7 +38,9 @@ It was built for distributors, wholesalers and manufacturers in Brazil that sell
 3. The store opens the order, enters the price and message, and sends the reply.
 4. The customer receives the quote by e-mail, with a link to the order's payment page.
 
-> The quoted price is sent by e-mail and saved with the order, but it does not change the order total. Before the customer pays online, update the total and set the order to *Pending payment*.
+When the reply includes a price, it becomes the final value of the products in the order, taxes included, and the order changes to *Pending payment*. The store can send a new price until the customer pays.
+
+A new customer receives a link to set a password in WooCommerce's welcome e-mail, and logs in to pay.
 
 ## Requirements
 
@@ -84,6 +86,10 @@ Deleting the plugin removes its settings and changes open quotes to *Pending pay
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md) (in Portuguese).
+
+## License
+
+[GPL-2.0-or-later](LICENSE)
 
 ## Credits
 

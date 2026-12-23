@@ -38,7 +38,9 @@ Foi criado para distribuidoras, atacadistas e indústrias que vendem por cotaç�
 3. A loja abre o pedido, informa preço e mensagem e envia a resposta.
 4. O cliente recebe a proposta por e-mail, com um link para a página de pagamento do pedido.
 
-> O preço cotado é enviado por e-mail e salvo no pedido, mas não altera o total. Antes de o cliente pagar on-line, atualize o total e mude o pedido para *Pagamento pendente*.
+Quando a resposta inclui um preço, ele passa a ser o valor final dos produtos do pedido, com impostos, e o pedido muda para *Pagamento pendente*. A loja pode enviar um novo preço até o cliente pagar.
+
+O cliente novo recebe um link para definir a senha no e-mail de boas-vindas do WooCommerce e entra na conta para pagar.
 
 ## Requisitos
 
@@ -84,6 +86,10 @@ Excluir o plugin remove as configurações e muda os orçamentos abertos para *P
 ## Histórico de versões
 
 Veja o [CHANGELOG.md](CHANGELOG.md).
+
+## Licença
+
+[GPL-2.0-or-later](LICENSE)
 
 ## Créditos
 

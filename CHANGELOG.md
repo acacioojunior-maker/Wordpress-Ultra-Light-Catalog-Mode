@@ -1,6 +1,11 @@
 # Changelog
 
 ## Não lançado
+* O preço cotado passa a ser o valor do pedido, que muda para "Pagamento pendente" e pode ser pago pelo link do e-mail
+* A loja pode enviar um novo preço até o cliente pagar
+* Clientes novos recebem o link para definir a senha
+* E-mail da proposta totalmente em português
+* Adiciona a licença GPL-2.0-or-later
 * Vincula o orçamento a uma conta existente só quando o cliente está logado
 * Limita a 10 envios válidos por IP a cada 10 minutos
 * Recusa produtos em rascunho ou privados
